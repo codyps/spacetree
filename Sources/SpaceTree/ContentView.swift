@@ -295,7 +295,7 @@ private struct ScanTargetCard: View {
                             .font(.headline.monospacedDigit())
                         Text(completionDetail(root: root))
                             .font(.caption)
-                            .foregroundStyle(target.hasFilesystemChanges ? .orange : .secondary)
+                            .foregroundStyle(target.needsUpdate ? .orange : .secondary)
                         ScanElapsedTime(target: target)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -303,7 +303,7 @@ private struct ScanTargetCard: View {
                 }
                 Button("View") { model.show(target) }
                     .buttonStyle(.borderedProminent)
-                Button(target.hasFilesystemChanges ? "Update" : "Check", action: target.rescan)
+                Button(target.needsUpdate ? "Update" : "Check", action: target.rescan)
                     .disabled(!target.isAvailable)
             }
         case .failed(let message):
@@ -340,6 +340,9 @@ private struct ScanTargetCard: View {
     }
 
     private func completionDetail(root: NodeMetadata) -> String {
+        if target.mountedRootsChanged {
+            return "Mounted volumes changed · \(root.fileCount.formatted()) files"
+        }
         if target.hasFilesystemChanges {
             return "Changes detected · \(root.fileCount.formatted()) files"
         }
@@ -451,10 +454,10 @@ private struct ExplorerToolbar: ToolbarContent {
         ToolbarItemGroup(placement: .status) {
             if target.state == .scanning {
                 ProgressView().controlSize(.small)
-            } else if target.hasFilesystemChanges {
+            } else if target.needsUpdate {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .foregroundStyle(.orange)
-                    .help("Changes detected")
+                    .help(target.mountedRootsChanged ? "Mounted volumes changed; rescan to include them" : "Changes detected")
             }
 
             if !target.trashedNodeIDs.isEmpty {

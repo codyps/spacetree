@@ -72,3 +72,35 @@ private actor LoadGate {
     }
     await task.value
 }
+
+@MainActor
+@Test func restoredContainerResultIsStaleWhenMountedVolumesChange() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let extra = directory.appendingPathComponent("extra", isDirectory: true)
+    try FileManager.default.createDirectory(at: extra, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let primary = ScanRoot(url: directory, name: "Primary")
+    let target = ScanTarget(id: UUID().uuidString, url: directory, name: "Container",
+                            kind: .apfsContainer(volumeCount: 1, isInternal: true, isRemovable: false, isReadOnly: false),
+                            roots: [primary], persistResults: true)
+    var builder = ScanTreeBuilder(rootName: "Primary", rootURL: directory)
+    let tree = try builder.finalize()
+    let statistics = try #require(ScanStatisticsRecorder(targetID: target.id, roots: [directory.path], mode: "full")
+        .finish(outcome: "complete", progress: target.progress, tree: tree))
+    let snapshot = ScanSnapshot(version: ScanSnapshot.currentVersion, targetID: target.id,
+                                tree: tree, progress: target.progress, scannedAt: .distantPast,
+                                scanDuration: 1, fseventID: 0, statistics: statistics)
+    target.restoreSnapshot { _, _ in snapshot }
+    while target.state == .restoring { await Task.yield() }
+    #expect(target.state == .complete)
+    #expect(!target.mountedRootsChanged)
+    #expect(!target.needsUpdate)
+
+    // A volume mounted after the scan joins the container's roots.
+    target.roots = [primary, ScanRoot(url: extra, name: "Extra")]
+    #expect(target.mountedRootsChanged)
+    #expect(target.needsUpdate)
+
+    target.roots = [primary]
+    #expect(!target.mountedRootsChanged)
+}

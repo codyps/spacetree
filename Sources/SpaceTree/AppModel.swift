@@ -81,6 +81,8 @@ final class ScanTarget: Identifiable {
     var statisticsSaveError: String?
     @ObservationIgnored private var statisticsRecorder: ScanStatisticsRecorder?
     var hasFilesystemChanges = false
+    /// Paths of the roots the current result was built from, when known.
+    private(set) var scannedRootPaths: Set<String>?
     var changedPathCount = 0
     var changeTrackingAvailable = false
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -117,6 +119,15 @@ final class ScanTarget: Identifiable {
         self.persistResults = persistResults
         self.progress = ScanProgress(currentPath: url.path, itemCount: 0, bytesFound: 0, unreadableCount: 0)
     }
+
+    /// The volumes mounted in this container differ from those the result covers.
+    var mountedRootsChanged: Bool {
+        guard isVolume, tree != nil, let scannedRootPaths else { return false }
+        return scannedRootPaths != Set(roots.map(\.url.path))
+    }
+
+    /// The shown result is out of date, either from filesystem events or mounts.
+    var needsUpdate: Bool { hasFilesystemChanges || mountedRootsChanged }
 
     var isVolume: Bool {
         switch kind {
@@ -215,6 +226,7 @@ final class ScanTarget: Identifiable {
         statisticsRecorder = recorder
         let startingEventID = UInt64(FSEventsGetCurrentEventId())
         tree = nil
+        scannedRootPaths = nil
         currentID = nil
         selectedID = nil
         searchText = ""
@@ -279,6 +291,11 @@ final class ScanTarget: Identifiable {
     }
 
     func rescan() {
+        // An incremental rebuild only covers roots the old tree already had.
+        if mountedRootsChanged {
+            scan()
+            return
+        }
         if state == .complete, changeTrackingAvailable, !hasFilesystemChanges, !requiresFullRescan {
             scannedAt = Date()
             return
@@ -325,6 +342,7 @@ final class ScanTarget: Identifiable {
             scannedAt = snapshot.scannedAt
             scanDuration = snapshot.scanDuration
             scanStatistics = snapshot.statistics
+            scannedRootPaths = snapshot.statistics.map { Set($0.roots) }
             requiresFullRescan = snapshot.requiresMetadataRefresh
             state = .complete
             startChangeTracking(since: snapshot.fseventID)
@@ -482,6 +500,7 @@ final class ScanTarget: Identifiable {
         changedPaths.removeAll()
         requiresFullRescan = false
         endStatistics(outcome: "complete", result: result)
+        scannedRootPaths = scanStatistics.map { Set($0.roots) }
         state = .complete
         task = nil
         startChangeTracking(since: eventID)
@@ -507,10 +526,27 @@ final class AppModel {
     var showAuxiliaryMounts = false
     var showTimeMachineMounts = false
     var showDiskImageMounts = false
+    @ObservationIgnored private var mountObservers: [NSObjectProtocol] = []
 
     init() {
         refreshMountedItems()
         restoreSavedFolders()
+        observeMountChanges()
+    }
+
+    /// Volumes mounted after launch (e.g. unlocked later) must join their container.
+    private func observeMountChanges() {
+        let center = NSWorkspace.shared.notificationCenter
+        let names: [Notification.Name] = [
+            NSWorkspace.didMountNotification,
+            NSWorkspace.didUnmountNotification,
+            NSWorkspace.didRenameVolumeNotification
+        ]
+        mountObservers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshMountedItems() }
+            }
+        }
     }
 
     var viewingTarget: ScanTarget? {
