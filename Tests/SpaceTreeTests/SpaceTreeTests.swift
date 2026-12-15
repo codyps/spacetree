@@ -666,3 +666,15 @@ private func childMetadata(_ tree: ScanTree, _ nodeID: NodeID) -> [NodeMetadata]
     )
     #expect(dropped?.requiresFullScan == true)
 }
+
+@Test @MainActor func scanButtonsRereadMountsAndSkipUnmountedVolumes() {
+    let model = AppModel()
+    let gone = ScanTarget(id: "mount:/Volumes/\(UUID().uuidString)", url: URL(fileURLWithPath: "/nonexistent"),
+                          name: "Gone", kind: .volume(format: "APFS", isInternal: false, isRemovable: true, isReadOnly: false))
+    model.targets.append(gone)
+    model.rescan(gone)
+    #expect(!gone.isAvailable)
+    #expect(gone.state == .idle)
+    model.scan(gone)
+    #expect(gone.state == .idle)
+}

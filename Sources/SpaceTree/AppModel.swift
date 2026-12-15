@@ -678,7 +678,26 @@ final class AppModel {
     }
 
     func scanAll() {
+        refreshMountedItems()
         for target in visibleTargets where target.isAvailable { target.scan() }
+    }
+
+    /// Scans after re-reading mounts, so a container covers exactly the
+    /// volumes mounted now: newly mounted ones join, unmounted ones drop out.
+    func scan(_ target: ScanTarget) {
+        guard refreshMounts(for: target) else { return }
+        target.scan()
+    }
+
+    /// Updates after re-reading mounts; a changed volume set forces a full scan.
+    func rescan(_ target: ScanTarget) {
+        guard refreshMounts(for: target) else { return }
+        target.rescan()
+    }
+
+    private func refreshMounts(for target: ScanTarget) -> Bool {
+        if target.isVolume { refreshMountedItems() }
+        return target.isAvailable
     }
 
     func cancelAll() {

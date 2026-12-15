@@ -200,7 +200,7 @@ private struct ScanTargetCard: View {
         case .idle:
             HStack {
                 Text("Not scanned").foregroundStyle(.secondary)
-                Button("Scan", action: target.scan)
+                Button("Scan") { model.scan(target) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!target.isAvailable)
             }
@@ -209,7 +209,7 @@ private struct ScanTargetCard: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Restoring previous scan")
-                    Button("Scan", action: target.scan)
+                    Button("Scan") { model.scan(target) }
                         .buttonStyle(.borderedProminent)
                         .disabled(!target.isAvailable)
                 }
@@ -303,7 +303,7 @@ private struct ScanTargetCard: View {
                 }
                 Button("View") { model.show(target) }
                     .buttonStyle(.borderedProminent)
-                Button(target.needsUpdate ? "Update" : "Check", action: target.rescan)
+                Button(target.needsUpdate ? "Update" : "Check") { model.rescan(target) }
                     .disabled(!target.isAvailable)
             }
         case .failed(let message):
@@ -318,7 +318,7 @@ private struct ScanTargetCard: View {
                 .font(.caption)
                 .foregroundStyle(.orange)
                 .frame(maxWidth: 230, alignment: .trailing)
-                Button("Try Again", action: target.scan)
+                Button("Try Again") { model.scan(target) }
                     .disabled(!target.isAvailable)
             }
         }
@@ -464,7 +464,7 @@ private struct ExplorerToolbar: ToolbarContent {
                 Text("\(target.trashedNodeIDs.count) trashed · totals pending")
                     .font(.caption)
                     .foregroundStyle(.red)
-                Button("Update", action: target.rescan)
+                Button("Update") { model.rescan(target) }
                     .disabled(target.state == .scanning)
             }
 
