@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/codyps/spacetree/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* add Windows disk analyzer with NTFS scanning, live views and signed updates ([f630231](https://github.com/codyps/spacetree/commit/f6302311c37019fce11bda5ed702e1dc05a5ad33))
+
 ## [0.4.0](https://github.com/codyps/spacetree/compare/v0.3.0...v0.4.0) (2026-10-04)
 
 
