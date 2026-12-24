@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/codyps/spacetree/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+
+### Features
+
+* add Run as admin to the Windows toolbar ([ca51bdc](https://github.com/codyps/spacetree/commit/ca51bdc8c7aa6c5723da1791fd445a5d8bc90ed7))
+
 ## [0.5.0](https://github.com/codyps/spacetree/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
