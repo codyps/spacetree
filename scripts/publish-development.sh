@@ -5,6 +5,8 @@ set -euo pipefail
 : "${BUILD_SHA:?}"
 : "${DISPLAY_VERSION:?}"
 : "${BUILD_URL:?}"
+: "${BUILD_NUMBER:?}"
+[[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]
 [[ "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]
 [[ "$DISPLAY_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+\+g[0-9a-f]{12,40}$ ]]
 [[ "$BUILD_SHA" == "${DISPLAY_VERSION##*+g}"* ]]
@@ -19,6 +21,8 @@ dmg="SpaceTree-$DISPLAY_VERSION-universal.dmg"
 test -s "$dmg"
 test -s "$dmg.sha256"
 shasum -a 256 --check "$dmg.sha256"
+exe="SpaceTree-${DISPLAY_VERSION%%-*}-development.$BUILD_NUMBER-Windows-x64.exe"
+shasum -a 256 --check "$exe.sha256"
 notes=$(mktemp)
 trap 'rm -f "$notes"' EXIT
 cat > "$notes" <<EOF
@@ -28,8 +32,9 @@ Commit: $BUILD_SHA
 Build: $BUILD_URL
 
 This rolling prerelease is replaced by subsequent successful main builds.
-Download the universal DMG and drag SpaceTree to Applications.
-The app is ad-hoc signed and is not notarized.
+Windows x64: download $exe to a writable folder and open it.
+macOS: download the universal DMG and drag SpaceTree to Applications.
+The Mac app is ad-hoc signed and is not notarized.
 EOF
 
 # A missing release/tag is different from an API/authentication failure.
@@ -42,7 +47,7 @@ else
     [[ "$release_id" =~ ^[0-9]+$ ]]
 fi
 # Upload the new versioned pair first; retain the old pair if either upload fails.
-gh release upload development "$dmg" "$dmg.sha256" --clobber
+gh release upload development "$dmg" "$dmg.sha256" "$exe" "$exe.sha256" --clobber
 
 # Update the actual tag: release edit --target alone doesn't move an existing tag.
 ref_sha=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/development" \
@@ -55,7 +60,7 @@ fi
 # Publish the feed only after the corresponding DMG and checksum are available.
 # Old cached feeds can still reference the previous version during this update.
 if [[ -f appcast.xml ]]; then
-    gh release upload development appcast.xml --clobber
+    gh release upload development appcast.xml windows-x64.txt --clobber
 fi
 gh release edit development --target "$BUILD_SHA" --prerelease --latest=false --draft=false \
     --title "Development build ($DISPLAY_VERSION)" --notes-file "$notes"

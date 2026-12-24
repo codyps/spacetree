@@ -1,0 +1,40 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      channel:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Build and test
+        env:
+          CHANNEL: ${{ inputs.channel || 'development' }}
+          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          .\Windows\build.ps1 -Test -Channel $env:CHANNEL -BuildNumber $env:GITHUB_RUN_NUMBER -PublicKey $env:PUBLIC_KEY -Repository $env:GITHUB_REPOSITORY
+      - name: Verify live NTFS scan on the Windows runner
+        run: .\dist\SpaceTree.Tests.exe --live
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SpaceTree-Windows-x64
+          path: dist/SpaceTree.exe
+          if-no-files-found: error
+          retention-days: 14

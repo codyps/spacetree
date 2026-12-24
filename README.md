@@ -1,11 +1,89 @@
 # SpaceTree
 
-SpaceTree is a native macOS disk space analyzer inspired by WizTree. It discovers mounted filesystems and turns each scanned location into a proportional treemap: the more allocated disk space an item consumes, the larger its tile.
+SpaceTree is a disk space analyzer for macOS and Windows inspired by WizTree. Scans are read-only. The more allocated disk space an item consumes, the larger its tile.
 
 ![Native macOS](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-6-orange?logo=swift)
 
-## Features
+## Windows
+
+On x64 Windows 10 or 11 with .NET Framework 4.8, download the Windows x64
+executable from [Releases](https://github.com/codyps/spacetree/releases)
+and run it from a writable folder. Choose **Updates → Automatic updates on
+exit** to enable background checks and installation on close. Use **Check
+for updates** for a one-time check. Stable and development releases update
+independently. Older builds without the Updates menu need one manual upgrade.
+
+To build from source, run PowerShell in the repository root. The build uses
+the Framework C# compiler and downloads a pinned Bouncy Castle package from
+NuGet on first use. Local builds disable updates unless given a public key.
+
+```powershell
+.\Windows\build.ps1
+.\dist\SpaceTree.exe
+```
+
+Select a local NTFS drive or browse to a folder and choose **Scan**.
+**Stop** cancels a scan and preserves the last completed result.
+The treemap shows files and subfolders inside their parent folders. Hover
+for the full path and sizes. Click a nested tile to expand its parent folders
+and scroll to the selected item in the tree. Use the triangles or the
+Left and Right arrow keys to collapse and expand folders without changing
+the treemap. Click a column heading to sort within each folder.
+Use **Show in Explorer** for the selected item. Double-click a folder
+header to drill down and use **Up** or **Root** to go back. Double-click a file to
+select it in Explorer. Type in **Filter folder** to narrow both views to
+matching names in this folder.
+
+Right-click a file or folder in the tree or treemap to open the classic
+Windows Explorer context menu. Right-click a folder header to target the
+folder itself. Shift-right-click requests extended commands. Menu actions
+can change files with the app's current permissions.
+
+When the status bar shows **Live**, SpaceTree watches the scanned location
+for changes from Explorer and other apps. Moves and deletions update the
+tree, treemap and totals automatically. Moving a folder within the scan
+reuses its cached contents. Moving a new folder in reads just that folder's
+subtree. If the open folder disappears, the view returns to its nearest
+remaining parent. Files moved to the Recycle Bin can still occupy space
+on the same drive.
+
+If Windows drops notifications or denies access to changed paths, the
+status bar warns that results may be incomplete. Run **Scan** again to
+reconcile those results.
+
+### Fast NTFS scans
+
+Right-click `SpaceTree.exe`, choose **Run as administrator**, select an
+entire local NTFS drive such as `C:\`, and click **Scan**. Look for **NTFS
+MFT** in the status bar. SpaceTree opens the volume read-only, reads the
+Master File Table in batches and rebuilds the tree from file references.
+This can include names and sizes from protected folders. SpaceTree never
+requests elevation automatically.
+
+Folder scans and other filesystems use batched directory reads. If raw access
+is denied, an NTFS layout is unsupported, or the MFT fails validation, the
+app starts over in **Folders** mode using the current account's permissions.
+**Stop** cancels either method. Scans are live, so recent changes may be
+missing and totals can differ between methods.
+
+Both methods skip reparse points (including junctions and some cloud
+placeholders). Allocated totals count hard-linked files once per scan.
+**Use logical size** counts each name and includes files with zero reported
+allocation. MFT totals cover the unnamed data stream, excluding reserved NTFS
+records and filesystem overhead. Resident data uses no separate clusters.
+Tiny groups appear in gray. The list includes entries too small to draw.
+
+Results stay in memory for the current session. The snapshot, backup
+comparison and update features below are specific to macOS.
+
+Run `.\Windows\build.ps1 -Test` on NTFS for the scanner, synthetic MFT
+and Windows Forms tests. For a live check, run
+`.\dist\SpaceTree.Tests.exe --live` on a local NTFS drive. An elevated
+test scans the drive containing the test executable and verifies its path
+and size. A standard account checks the access-denied fallback.
+
+## macOS features
 
 - Native SwiftUI interface with optional integrated GitHub updates via Sparkle
 - Squarified, proportional treemap grouped by directory; tiny files are aggregated in the overview, with full detail available by opening folders or browsing the file tree
@@ -26,7 +104,7 @@ SpaceTree is a native macOS disk space analyzer inspired by WizTree. It discover
 - Safe handling of symbolic links (they are never followed)
 - Read-only operation: SpaceTree does not delete or modify scanned files
 
-## Run it
+## Run on macOS
 
 You need macOS 14 or newer and Xcode 16 or newer.
 
@@ -102,11 +180,12 @@ Comparison caches contain backup-relative filenames and sizes under
 
 ## Download or build a DMG
 
-The reusable **macOS build** GitHub Actions workflow checks pull requests,
+The reusable **Build and test** GitHub Actions workflow checks pull requests,
 branch pushes, and manual builds. The **Development** workflow calls it for every
 push to `main`. It uses macOS 26 runners with Xcode 26.5 (Swift 6.3.2), matching
 the local development toolchain. It tests on Apple Silicon and Intel, then builds a universal
-`SpaceTree.app` for macOS 14 or newer. Download the **SpaceTree-universal-dmg**
+`SpaceTree.app` for macOS 14 or newer. A parallel Windows job builds and tests
+the portable x64 executable. Download the **SpaceTree-release**
 artifact from a successful workflow run, unzip it, open the DMG, and drag
 SpaceTree to Applications. Artifacts include a SHA-256 checksum and are retained
 for 14 days. Stable installers are published separately through the release-PR

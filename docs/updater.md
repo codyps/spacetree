@@ -1,5 +1,33 @@
 # GitHub release updater
 
+## Windows
+
+Choose **Updates → Automatic updates on exit** to check at startup and every
+six hours. The choice defaults to off and is saved per user, repository and
+channel. A verified update stays in memory until normal exit. SpaceTree
+replaces its executable in a writable folder and the new version runs on
+the next launch. Manual checks prompt before downloading.
+
+Windows CI builds the portable executable with the public key and the
+calling workflow's build number. The Windows runner never receives the
+private key. The macOS packaging job signs the Windows manifest with the
+existing Sparkle signing tool and verifies it with CryptoKit before upload.
+The manifest's first line is UTF-8 with a trailing LF and contains
+`SpaceTree-Windows-x64|channel|build|version|sha256`. Its second line is
+the base64 Ed25519 signature over the first line including the LF.
+The client checks the signature, channel, increasing build number and
+executable digest. This provides update verification, not Authenticode
+signing of the initial download.
+
+The feeds use the same GitHub release paths as macOS, with `windows-x64.txt`
+in place of `appcast.xml`. Upload versioned executables before replacing
+either feed. To test locally, pass `-Channel development -BuildNumber 0
+-PublicKey <base64-public-key>` to `Windows/build.ps1`. Builds without
+a key have no network updater. The verifier and its license are embedded
+from a digest-pinned NuGet package.
+
+## macOS
+
 SpaceTree uses Sparkle 2.10.0 to verify, download, install, and relaunch updates.
 The framework is pinned in SwiftPM and embedded in universal app bundles,
 including its installer helpers and license. There is no custom app-replacement
