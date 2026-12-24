@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -15,6 +16,7 @@ namespace SpaceTree
         readonly ComboBox source = new ComboBox { Width = 260 };
         readonly Button scan = ButtonFor("Scan");
         readonly Button updates = ButtonFor("Updates");
+        readonly Button elevate = ButtonFor("Run as admin");
         readonly Updater updater;
         readonly Button browse = ButtonFor("Browse…");
         readonly Button up = ButtonFor("↑  Up");
@@ -35,12 +37,21 @@ namespace SpaceTree
         long skipped, links;
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             SpaceTree.Update.LoadVerifier();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainWindow());
+            Application.Run(new MainWindow(args));
+        }
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        static bool IsAdministrator()
+        {
+            using (var identity = WindowsIdentity.GetCurrent())
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
 
         static Button ButtonFor(string name)
@@ -64,9 +75,11 @@ namespace SpaceTree
             return amount.ToString(i == 0 ? "N0" : "N2") + " " + units[i];
         }
 
-        public MainWindow()
+        public MainWindow(params string[] args) : this(IsAdministrator(), args) { }
+
+        internal MainWindow(bool administrator, string[] args)
         {
-            Text = "SpaceTree";
+            Text = administrator ? "SpaceTree (Administrator)" : "SpaceTree";
             Font = new Font("Segoe UI", 10);
             MinimumSize = new Size(840, 550);
             Size = new Size(1120, 780);
@@ -76,6 +89,23 @@ namespace SpaceTree
                 layout.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill };
             toolbar.Controls.AddRange(new Control[] { source, browse, scan, logical, updates });
+            if (!administrator)
+            {
+                elevate.FlatStyle = FlatStyle.System;
+                elevate.HandleCreated += delegate {
+                    const int SetShield = 0x160c; // BCM_SETSHIELD
+                    SendMessage(elevate.Handle, SetShield, IntPtr.Zero, new IntPtr(1));
+                };
+                elevate.Click += delegate { RelaunchAsAdmin(Process.Start); };
+                toolbar.Controls.Add(elevate);
+                toolbar.Layout += delegate {
+                    int available = toolbar.ClientSize.Width - source.Margin.Horizontal;
+                    foreach (Control control in toolbar.Controls)
+                        if (control != source) available -= control.Width + control.Margin.Horizontal;
+                    source.Width = Math.Max(100, Math.Min(260, available));
+                };
+            }
+            else elevate.Dispose();
             updater = new Updater(this, updates);
             var navigation = new FlowLayoutPanel { Dock = DockStyle.Fill };
             navigation.Controls.AddRange(new Control[] { home, up, reveal,
@@ -93,7 +123,14 @@ namespace SpaceTree
 
             foreach (DriveInfo drive in DriveInfo.GetDrives()) source.Items.Add(drive.Name);
             source.Text = Path.GetPathRoot(Environment.SystemDirectory);
-            path.Text = "Select a drive or folder. Run as administrator for fast NTFS MFT scans of entire drives.";
+            if (args.Length >= 2 && args[0] == "--source")
+            {
+                source.Text = args[1];
+                logical.Checked = args.Length == 3 && args[2] == "--logical";
+            }
+            path.Text = administrator
+                ? "Administrator mode. Select an entire NTFS drive for fast MFT scanning."
+                : "Select a drive or folder. Use Run as admin for fast NTFS MFT scans of entire drives.";
             status.Text = "Right-click an item for Explorer commands. Double-click a folder to explore it.";
             home.Enabled = up.Enabled = reveal.Enabled = false;
             browse.Click += delegate {
@@ -140,6 +177,41 @@ namespace SpaceTree
             };
         }
 
+
+        internal void RelaunchAsAdmin(Func<ProcessStartInfo, Process> start)
+        {
+            string target = source.Text.Trim().Trim('"');
+            if (target.Contains("\""))
+            {
+                status.Text = "Remove the quotation marks inside the folder path and try again.";
+                return;
+            }
+            // Windows consumes backslashes before a closing quote in argv.
+            // Double just the trailing ones so a drive root such as C:\ survives.
+            string escaped = target + new string('\\', target.Length - target.TrimEnd('\\').Length);
+            var info = new ProcessStartInfo(Application.ExecutablePath) {
+                UseShellExecute = true, Verb = "runas",
+                WorkingDirectory = Application.StartupPath,
+                Arguments = "--source \"" + escaped + "\"" + (logical.Checked ? " --logical" : "")
+            };
+            try
+            {
+                using (var process = start(info))
+                {
+                    if (process == null)
+                    {
+                        status.Text = "Windows could not start SpaceTree as administrator.";
+                        return;
+                    }
+                }
+            }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode != 1223) status.Text = "Could not restart SpaceTree — " + ex.Message;
+                return;
+            }
+            Close();
+        }
 
         internal Action<Entry, Point> ShowItemMenu;
 

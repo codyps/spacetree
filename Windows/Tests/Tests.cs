@@ -31,6 +31,42 @@ class Tests
         return parent.Controls.Cast<Control>().Select(FindControl<T>).FirstOrDefault(c => c != null);
     }
 
+    static void TestElevation()
+    {
+        using (var window = new MainWindow(false, new[] { "--source", @"D:\", "--logical" }))
+        {
+            var source = FindControl<ComboBox>(window);
+            var toolbar = source.Parent;
+            var button = toolbar.Controls.OfType<Button>().Single(b => b.Text == "Run as admin");
+            window.Size = window.MinimumSize;
+            window.PerformLayout();
+            toolbar.PerformLayout();
+            Check(button.Right <= toolbar.Width && button.Bottom <= toolbar.Height, "Admin button fits toolbar");
+            window.RelaunchAsAdmin(info => {
+                Check(info.UseShellExecute && info.Verb == "runas" &&
+                    info.FileName == Application.ExecutablePath, "Use Windows elevation for this executable");
+                Check(info.Arguments == "--source \"D:\\\\\" --logical", "Preserve drive root and logical mode");
+                throw new System.ComponentModel.Win32Exception(1223);
+            });
+            Check(!window.IsDisposed && source.Text == @"D:\", "Cancelled UAC keeps window");
+            source.Text = @"D:\My Files\資料";
+            window.RelaunchAsAdmin(info => {
+                Check(info.Arguments == "--source \"D:\\My Files\\資料\" --logical", "Quote folder paths");
+                return null;
+            });
+            Check(!window.IsDisposed, "Failed launch keeps window");
+            window.RelaunchAsAdmin(info => System.Diagnostics.Process.GetCurrentProcess());
+            Check(window.IsDisposed, "Successful launch closes old window");
+        }
+        using (var window = new MainWindow(true, new[] { "--source", @"D:\My Files\資料", "--logical" }))
+        {
+            var source = FindControl<ComboBox>(window);
+            Check(source.Text == @"D:\My Files\資料" && FindControl<CheckBox>(window).Checked, "Restore settings");
+            Check(window.Text.Contains("Administrator") &&
+                !source.Parent.Controls.OfType<Button>().Any(b => b.Text == "Run as admin"), "Already elevated");
+        }
+    }
+
     static void TestWindow(Entry root)
     {
         using (var window = new MainWindow())
@@ -191,6 +227,7 @@ class Tests
     {
         Update.LoadVerifier();
         UpdateTests.Run();
+        TestElevation();
         MftTests.Run();
         TestRecursiveMap();
         TestDenseMap();

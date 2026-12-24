@@ -54,8 +54,11 @@ reconcile those results.
 
 ### Fast NTFS scans
 
-Right-click `SpaceTree.exe`, choose **Run as administrator**, select an
-entire local NTFS drive such as `C:\`, and click **Scan**. Look for **NTFS
+Click **Run as admin** in the toolbar and approve the Windows prompt.
+SpaceTree restarts with your chosen drive or folder and size mode. Previous
+scan results are cleared on restart. Cancel the prompt to keep the current
+window and results. In administrator mode, select an entire local NTFS
+drive such as `C:\` and click **Scan**. Look for **NTFS
 MFT** in the status bar. SpaceTree opens the volume read-only, reads the
 Master File Table in batches and rebuilds the tree from file references.
 This can include names and sizes from protected folders. SpaceTree never
